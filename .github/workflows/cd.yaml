@@ -50,6 +50,9 @@ jobs:
           script: |
             cd ~/prism
 
+            # Keep the API on its currently deployed version
+            export API_TAG=$(cat .current_api_tag 2>/dev/null || echo latest)
+
             NEW_TAG="${{ github.event.workflow_run.head_sha }}"
 
             RETRIES=10
@@ -80,7 +83,7 @@ jobs:
             # 3. Deploy new version
             # ----------------------------------------
 
-            WEB_TAG="$NEW_TAG" docker compose up -d web
+            WEB_TAG="$NEW_TAG" docker compose up -d --no-deps web
 
             echo "Waiting for frontend..."
 
@@ -90,7 +93,7 @@ jobs:
 
             for i in $(seq 1 $RETRIES); do
 
-              if curl --fail -s http://localhost:3001/ > /dev/null; then
+              if curl --fail -s http://localhost:3101/ > /dev/null; then
                 echo "Frontend health check successful on attempt $i!"
                 SUCCESS=1
                 break
@@ -110,7 +113,7 @@ jobs:
               echo "Frontend deployment failed."
 
               echo "===== FAILED FRONTEND LOGS ====="
-              docker logs prism-web-1 --tail 200 || true
+              docker logs prism-web --tail 200 || true
               echo "===== END FAILED FRONTEND LOGS ====="
 
               echo "Starting rollback to $PREVIOUS_TAG..."
@@ -119,7 +122,7 @@ jobs:
               WEB_TAG="$PREVIOUS_TAG" docker compose pull web
 
               # Recreate container using previous version
-              WEB_TAG="$PREVIOUS_TAG" docker compose up -d web
+              WEB_TAG="$PREVIOUS_TAG" docker compose up -d --no-deps web
 
               echo "Checking rollback..."
 
@@ -127,7 +130,7 @@ jobs:
 
               for i in $(seq 1 $RETRIES); do
 
-                if curl --fail -s http://localhost:3001/ > /dev/null; then
+                if curl --fail -s http://localhost:3101/ > /dev/null; then
                   echo "Rollback successful."
                   ROLLBACK_SUCCESS=1
                   break
